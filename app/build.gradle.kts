@@ -16,8 +16,8 @@ android {
 
   defaultConfig {
     applicationId = "com.meta.portal.sampleapp"
-    minSdk = 24
-    targetSdk = 36
+    minSdk = 28
+    targetSdk = 29
     versionCode = 1
     versionName = "1.0"
 
@@ -46,10 +46,6 @@ dependencies {
   implementation(libs.androidx.compose.ui.tooling.preview)
   implementation(libs.androidx.core.ktx)
   implementation(libs.androidx.lifecycle.runtime.ktx)
-  implementation(libs.androidx.camera.core)
-  implementation(libs.androidx.camera.camera2)
-  implementation(libs.androidx.camera.lifecycle)
-  implementation(libs.androidx.camera.view)
   testImplementation(libs.junit)
   androidTestImplementation(platform(libs.androidx.compose.bom))
   androidTestImplementation(libs.androidx.compose.ui.test.junit4)
