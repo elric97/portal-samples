@@ -7,8 +7,6 @@
 
 package com.meta.portal.sampleapp
 
-import android.content.Context
-import android.graphics.BitmapFactory
 import android.os.Bundle
 import android.view.View
 import android.view.WindowManager
@@ -27,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -40,24 +39,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.meta.portal.sampleapp.ui.theme.SampleAppTheme
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -75,14 +76,19 @@ fun PhotoFrameScreen(modifier: Modifier = Modifier) {
   KeepScreenOn()
 
   val context = LocalContext.current
-  val photoNames by produceState<List<String>?>(initialValue = null, context) {
-    value = loadBundledPhotoNames(context)
+  var refreshToken by remember { mutableIntStateOf(0) }
+  val photos by produceState<List<PhotoItem>?>(initialValue = null, context, refreshToken) {
+    value = loadPhotoLibrary(context).shuffled()
   }
 
   when {
-    photoNames == null -> LoadingScreen(modifier = modifier)
-    photoNames.isNullOrEmpty() -> EmptyPhotoScreen(modifier = modifier)
-    else -> SlideshowScreen(photoNames = photoNames.orEmpty(), modifier = modifier)
+    photos == null -> LoadingScreen(modifier = modifier)
+    else ->
+        SlideshowScreen(
+            photos = photos.orEmpty(),
+            onPhotoLibraryChanged = { refreshToken += 1 },
+            modifier = modifier,
+        )
   }
 }
 
@@ -103,32 +109,91 @@ private fun SetSystemBarsVisible(visible: Boolean) {
 }
 
 @Composable
-private fun SlideshowScreen(photoNames: List<String>, modifier: Modifier = Modifier) {
-  var currentIndex by rememberSaveable(photoNames.size) { mutableIntStateOf(0) }
+private fun SlideshowScreen(
+    photos: List<PhotoItem>,
+    onPhotoLibraryChanged: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+  var currentIndex by rememberSaveable(photos.size) { mutableIntStateOf(0) }
   var isPaused by rememberSaveable { mutableStateOf(false) }
   var controlsVisible by rememberSaveable { mutableStateOf(false) }
   var controlsInteractionCount by rememberSaveable { mutableIntStateOf(0) }
-  val safeIndex = currentIndex.coerceIn(photoNames.indices)
-  val currentPhotoName = photoNames[safeIndex]
+  var uploadServer by remember { mutableStateOf<PhotoUploadServer?>(null) }
+  var uploadInfo by remember { mutableStateOf<UploadServerInfo?>(null) }
+  var uploadStatus by rememberSaveable { mutableStateOf("") }
+  var uploadCount by rememberSaveable { mutableIntStateOf(0) }
+  var pauseStateBeforeUpload by rememberSaveable { mutableStateOf<Boolean?>(null) }
+  val safeIndex = if (photos.isEmpty()) 0 else currentIndex.coerceIn(photos.indices)
+  val currentPhoto = photos.getOrNull(safeIndex)
   val context = LocalContext.current
-  val photoBitmap by produceState<ImageBitmap?>(initialValue = null, context, currentPhotoName) {
-    value = loadBundledPhoto(context, currentPhotoName)
+  val lifecycleOwner = LocalLifecycleOwner.current
+  val photoBitmap by produceState<ImageBitmap?>(initialValue = null, context, currentPhoto) {
+    value = currentPhoto?.let { loadPhotoBitmap(context, it) }
   }
   val revealControls = {
     controlsVisible = true
     controlsInteractionCount += 1
   }
-  SetSystemBarsVisible(controlsVisible)
+  val closeUpload = {
+    uploadServer?.stop()
+    uploadServer = null
+    uploadInfo = null
+    uploadStatus = context.getString(R.string.upload_status_stopped)
+    pauseStateBeforeUpload?.let { isPaused = it }
+    pauseStateBeforeUpload = null
+  }
+  val startUpload = {
+    val wasPaused = pauseStateBeforeUpload ?: isPaused
+    uploadServer?.stop()
+    uploadCount = 0
+    pauseStateBeforeUpload = wasPaused
+    uploadStatus = context.getString(R.string.upload_status_starting)
+    val server =
+        PhotoUploadServer(
+            context = context.applicationContext,
+            onPhotoUploaded = {
+              uploadCount += 1
+              onPhotoLibraryChanged()
+            },
+            onStatusChanged = { uploadStatus = it },
+        )
+    runCatching {
+          uploadInfo = server.start()
+          uploadServer = server
+          uploadStatus = context.getString(R.string.upload_status_ready)
+          isPaused = true
+          revealControls()
+        }
+        .onFailure {
+          uploadServer = null
+          uploadInfo = null
+          uploadStatus = context.getString(R.string.upload_status_error)
+        }
+    Unit
+  }
+  val currentUploadServer by rememberUpdatedState(uploadServer)
+  val currentCloseUpload by rememberUpdatedState(closeUpload)
+  DisposableEffect(Unit) { onDispose { currentUploadServer?.stop() } }
+  DisposableEffect(lifecycleOwner) {
+    val observer = LifecycleEventObserver { _, event ->
+      if (event == Lifecycle.Event.ON_STOP) {
+        currentCloseUpload()
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+  }
+  SetSystemBarsVisible(controlsVisible || uploadInfo != null)
 
-  LaunchedEffect(photoNames.size, isPaused) {
-    while (!isPaused && photoNames.size > 1) {
+  LaunchedEffect(photos.size, isPaused) {
+    while (!isPaused && photos.size > 1) {
       delay(SLIDE_INTERVAL_MS)
-      currentIndex = (currentIndex + 1) % photoNames.size
+      currentIndex = (currentIndex + 1) % photos.size
     }
   }
 
-  LaunchedEffect(controlsVisible, controlsInteractionCount) {
-    if (controlsVisible) {
+  LaunchedEffect(controlsVisible, controlsInteractionCount, uploadInfo) {
+    if (controlsVisible && uploadInfo == null) {
       delay(CONTROLS_AUTO_HIDE_MS)
       controlsVisible = false
     }
@@ -141,37 +206,55 @@ private fun SlideshowScreen(photoNames: List<String>, modifier: Modifier = Modif
               .background(MaterialTheme.colorScheme.background)
               .pointerInput(Unit) { detectTapGestures { revealControls() } }
   ) {
-    when (val bitmap = photoBitmap) {
-      null -> LoadingScreen(modifier = modifier)
-      else ->
-          Image(
-              bitmap = bitmap,
-              contentDescription = currentPhotoName,
-              contentScale = ContentScale.Fit,
-              modifier = Modifier.fillMaxSize(),
-          )
+    if (currentPhoto == null) {
+      EmptyPhotoScreen(modifier = modifier)
+    } else {
+      when (val bitmap = photoBitmap) {
+        null -> LoadingScreen(modifier = modifier)
+        else ->
+            Image(
+                bitmap = bitmap,
+                contentDescription = currentPhoto.displayName,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize(),
+            )
+      }
     }
-    if (controlsVisible) {
+    if (controlsVisible || uploadInfo != null) {
       PortalSystemOverlayScrim(modifier = Modifier.align(Alignment.TopCenter))
     }
-    if (controlsVisible) {
+    uploadInfo?.let { info ->
+      UploadPanel(
+          info = info,
+          status = uploadStatus,
+          uploadCount = uploadCount,
+          onClose = closeUpload,
+          modifier = Modifier.align(Alignment.Center),
+      )
+    }
+    if (controlsVisible || uploadInfo != null) {
       SlideshowControls(
           currentIndex = safeIndex,
-          totalPhotos = photoNames.size,
-          fileName = currentPhotoName,
+          totalPhotos = photos.size,
+          fileName = currentPhoto?.displayName ?: stringResource(R.string.empty_photos_title),
           isPaused = isPaused,
           onPrevious = {
             revealControls()
-            currentIndex = if (currentIndex == 0) photoNames.lastIndex else currentIndex - 1
+            if (photos.isNotEmpty()) {
+              currentIndex = if (currentIndex == 0) photos.lastIndex else currentIndex - 1
+            }
           },
           onNext = {
             revealControls()
-            currentIndex = (currentIndex + 1) % photoNames.size
+            if (photos.isNotEmpty()) {
+              currentIndex = (currentIndex + 1) % photos.size
+            }
           },
           onTogglePaused = {
             revealControls()
             isPaused = !isPaused
           },
+          onUpload = startUpload,
           modifier = Modifier.align(Alignment.BottomCenter),
       )
     }
@@ -195,6 +278,7 @@ private fun SlideshowControls(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onTogglePaused: () -> Unit,
+    onUpload: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
   Surface(
@@ -219,7 +303,11 @@ private fun SlideshowControls(
         )
       }
       Spacer(modifier = Modifier.width(16.dp))
-      Button(onClick = onPrevious, modifier = Modifier.heightIn(min = 52.dp)) {
+      Button(
+          onClick = onPrevious,
+          enabled = totalPhotos > 0,
+          modifier = Modifier.heightIn(min = 52.dp),
+      ) {
         Text(stringResource(R.string.btn_previous))
       }
       Spacer(modifier = Modifier.width(16.dp))
@@ -227,8 +315,64 @@ private fun SlideshowControls(
         Text(stringResource(if (isPaused) R.string.btn_resume else R.string.btn_pause))
       }
       Spacer(modifier = Modifier.width(16.dp))
-      Button(onClick = onNext, modifier = Modifier.heightIn(min = 52.dp)) {
+      Button(
+          onClick = onNext,
+          enabled = totalPhotos > 0,
+          modifier = Modifier.heightIn(min = 52.dp),
+      ) {
         Text(stringResource(R.string.btn_next))
+      }
+      Spacer(modifier = Modifier.width(16.dp))
+      Button(onClick = onUpload, modifier = Modifier.heightIn(min = 52.dp)) {
+        Text(stringResource(R.string.btn_upload))
+      }
+    }
+  }
+}
+
+@Composable
+private fun UploadPanel(
+    info: UploadServerInfo,
+    status: String,
+    uploadCount: Int,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+  val qrCode = remember(info.url) { generateQrCode(info.url) }
+  Surface(
+      color = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f),
+      contentColor = MaterialTheme.colorScheme.onSurface,
+      modifier = modifier.fillMaxWidth(0.62f),
+  ) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.padding(24.dp),
+    ) {
+      Text(text = stringResource(R.string.upload_title), style = MaterialTheme.typography.headlineSmall)
+      Spacer(modifier = Modifier.height(8.dp))
+      Text(text = stringResource(R.string.upload_body), style = MaterialTheme.typography.bodyLarge)
+      Spacer(modifier = Modifier.height(16.dp))
+      Image(
+          bitmap = qrCode,
+          contentDescription = stringResource(R.string.upload_title),
+          modifier = Modifier.size(300.dp),
+      )
+      Spacer(modifier = Modifier.height(16.dp))
+      Text(text = stringResource(R.string.upload_code, info.code), style = MaterialTheme.typography.titleMedium)
+      Spacer(modifier = Modifier.height(8.dp))
+      Text(text = stringResource(R.string.upload_url_label), style = MaterialTheme.typography.bodyMedium)
+      Text(
+          text = info.url,
+          style = MaterialTheme.typography.bodyMedium,
+          maxLines = 2,
+          overflow = TextOverflow.Ellipsis,
+      )
+      Spacer(modifier = Modifier.height(8.dp))
+      Text(text = status, style = MaterialTheme.typography.bodyMedium)
+      Text(text = stringResource(R.string.upload_status_count, uploadCount), style = MaterialTheme.typography.bodyMedium)
+      Spacer(modifier = Modifier.height(16.dp))
+      Button(onClick = onClose, modifier = Modifier.heightIn(min = 52.dp)) {
+        Text(stringResource(R.string.btn_close))
       }
     }
   }
@@ -271,30 +415,6 @@ private fun CenterMessageScreen(title: String, body: String, modifier: Modifier 
   }
 }
 
-private suspend fun loadBundledPhotoNames(context: Context): List<String> =
-    withContext(Dispatchers.IO) {
-      context.assets
-          .list(PHOTO_ASSET_DIR)
-          .orEmpty()
-          .filter(::isSupportedPhoto)
-          .sortedWith(String.CASE_INSENSITIVE_ORDER)
-    }
-
-private suspend fun loadBundledPhoto(context: Context, fileName: String): ImageBitmap? =
-    withContext(Dispatchers.IO) {
-      runCatching {
-            context.assets.open("$PHOTO_ASSET_DIR/$fileName").use { input ->
-              BitmapFactory.decodeStream(input)?.asImageBitmap()
-            }
-          }
-          .getOrNull()
-    }
-
-private fun isSupportedPhoto(fileName: String): Boolean {
-  val extension = fileName.substringAfterLast('.', missingDelimiterValue = "").lowercase()
-  return extension in SUPPORTED_PHOTO_EXTENSIONS
-}
-
 private fun systemUiFlags(visible: Boolean): Int {
   val stableLayoutFlags =
       View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
@@ -311,8 +431,6 @@ private fun systemUiFlags(visible: Boolean): Int {
   }
 }
 
-private const val PHOTO_ASSET_DIR = "photos"
 private const val SLIDE_INTERVAL_MS = 10_000L
 private const val CONTROLS_AUTO_HIDE_MS = 4_000L
 private val PORTAL_SYSTEM_OVERLAY_HEIGHT = 64.dp
-private val SUPPORTED_PHOTO_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp")

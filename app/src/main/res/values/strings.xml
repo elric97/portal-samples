@@ -9,10 +9,21 @@
     <string name="loading_photos">Loading photos</string>
     <string name="loading_photos_body">Preparing the bundled slideshow.</string>
     <string name="empty_photos_title">No bundled photos found</string>
-    <string name="empty_photos_body">Add JPG, PNG, or WebP files to app/src/main/assets/photos, then rebuild the app.</string>
+    <string name="empty_photos_body">Add JPG, PNG, WebP, HEIC, or HEIF files to app/src/main/assets/photos, then rebuild the app.</string>
     <string name="slideshow_counter">%1$d of %2$d</string>
     <string name="btn_previous">Previous</string>
     <string name="btn_pause">Pause</string>
     <string name="btn_resume">Resume</string>
     <string name="btn_next">Next</string>
+    <string name="btn_upload">Upload</string>
+    <string name="btn_close">Close</string>
+    <string name="upload_title">Upload photos</string>
+    <string name="upload_body">Scan the QR code from a phone or computer on the same trusted Wi-Fi network.</string>
+    <string name="upload_url_label">Fallback URL:</string>
+    <string name="upload_code">Code: %s</string>
+    <string name="upload_status_starting">Starting upload server.</string>
+    <string name="upload_status_ready">Upload server ready.</string>
+    <string name="upload_status_stopped">Upload server stopped.</string>
+    <string name="upload_status_error">Could not start upload server.</string>
+    <string name="upload_status_count">Uploaded: %d</string>
 </resources>
