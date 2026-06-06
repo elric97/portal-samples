@@ -1,6 +1,6 @@
 # Portal Photo Frame Sample
 
-A minimal Android photo-frame application for Meta Portal touch devices. It bundles a local set of photos with the APK, shows them as a landscape-first slideshow, and keeps the Portal display awake while the app is visible.
+A minimal Android photo-frame application for Meta Portal touch devices. It bundles a local set of photos with the APK, accepts temporary QR-based uploads over trusted local Wi-Fi, shows a landscape-first slideshow, and keeps the Portal display awake while the app is visible.
 
 ## Quick Start with AI Tooling
 
@@ -27,8 +27,20 @@ Supported formats:
 - `jpeg`
 - `png`
 - `webp`
+- `heic`
+- `heif`
 
 The app discovers photos from that folder at startup and sorts them by file name. Rename files with numeric prefixes, such as `001-family.jpg`, `002-trip.webp`, if you want a specific order.
+
+## Upload Photos Over Wi-Fi
+
+1. Run the app on Portal.
+2. Tap the slideshow to reveal controls.
+3. Tap **Upload**.
+4. Scan the QR code from a phone or computer on the same trusted Wi-Fi network.
+5. Upload one JPG, PNG, WebP, HEIC, or HEIF photo under 10 MB.
+
+Upload mode is temporary. The local web server starts only while the upload panel is open and stops when the panel closes or the app backgrounds. Uploaded photos are stored in app-private storage and are removed if the app is uninstalled.
 
 ## Getting Started
 
@@ -50,7 +62,10 @@ adb install app/build/outputs/apk/debug/app-debug.apk
 ## Project Structure
 
 - `app/src/main/java/com/meta/portal/sampleapp/`
-  - `MainActivity.kt` - Entry point, keep-awake handling, photo asset loading, and slideshow UI
+  - `MainActivity.kt` - Entry point, keep-awake handling, slideshow UI, and upload panel
+  - `PhotoStore.kt` - Bundled/uploaded photo loading, validation, re-encoding, and metadata
+  - `PhotoUploadServer.kt` - Temporary local Wi-Fi upload server
+  - `QrCode.kt` - QR code generation for the upload URL
   - `ui/theme/` - Compose theme configuration (colors, typography, theme)
 - `app/src/main/assets/photos/` - Bundled local slideshow photos
 - `app/src/main/res/` - Android resources (strings, icons, theme resources)
@@ -60,11 +75,13 @@ adb install app/build/outputs/apk/debug/app-debug.apk
 
 - Runs in landscape orientation for Portal displays
 - Uses a forced dark theme and reserves the top 64dp system overlay strip
-- Shows one bundled photo at a time with fit-to-screen scaling
+- Shows bundled and uploaded photos with fit-to-screen scaling
 - Advances every 10 seconds
-- Provides Previous, Pause/Resume, and Next controls
+- Provides Previous, Pause/Resume, Next, and Upload controls
+- Shows a QR code for temporary local Wi-Fi uploads
+- Validates uploaded photos, enforces a 10 MB limit, and re-encodes stored copies as JPEG
 - Uses `FLAG_KEEP_SCREEN_ON` and `View.keepScreenOn` while the activity is visible
-- Avoids camera, contacts, location, audio, storage, and wake-lock permissions
+- Avoids camera, contacts, location, audio, storage, Bluetooth, and wake-lock permissions
 
 Portal devices have specific design requirements due to their form factor (tabletop displays and TV). Review the [design requirements documentation](https://developers.meta.com/horizon/documentation/android-apps/portal-design-requirements), or use our AI tooling to ensure that whatever you build is compatible with Portal hardware.
 
