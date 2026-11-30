@@ -1,15 +1,40 @@
 *.iml
-.gradle
+.DS_Store
+
+# Local Android/Gradle state
+.gradle/
+/build/
+/captures/
+.externalNativeBuild/
+.cxx/
+local.properties
 /local.properties
-/.idea/caches
-/.idea/libraries
+
+# IDE state that can contain local paths and device IDs
+.idea/
+/.idea/caches/
+/.idea/libraries/
 /.idea/modules.xml
 /.idea/workspace.xml
 /.idea/navEditor.xml
 /.idea/assetWizardSettings.xml
-.DS_Store
-/build
-/captures
-.externalNativeBuild
-.cxx
-local.properties
+
+# Build outputs and signed artifacts
+app/build/
+*.apk
+*.aab
+*.ap_
+*.idsig
+
+# Signing material
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+
+# Personal bundled slideshow photos; keep the placeholder docs if present
+app/src/main/assets/photos/*
+!app/src/main/assets/photos/
+!app/src/main/assets/photos/README.txt
