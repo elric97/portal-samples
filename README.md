@@ -68,6 +68,25 @@ For full setup instructions, see the [Portal development documentation](https://
 adb install app/build/outputs/apk/debug/app-debug.apk
 ```
 
+## Enable ADB debugging on Portal
+
+To install and debug apps over USB, enable ADB (Android Debug Bridge) on the Portal:
+
+1. On the Portal, open **Settings → Debug**.
+2. Tap **ADB Enabled** and enter your device PIN if prompted.
+3. Connect the Portal to your computer with a data-capable USB-C cable.
+4. The first time you connect, approve the **Allow USB debugging?** prompt on the Portal.
+
+Confirm the connection from your computer:
+
+```bash
+adb devices
+```
+
+The Portal should appear with the status `device`. If it does not, try tapping **ADB Enabled** again, reconnecting the cable, and accepting the trust prompt if it appears. Some USB-C cables only charge and do not carry data. On Portal Go, the USB-C port is under the rubber cover on the back.
+
+See Meta's [Portal device setup guide](https://developers.meta.com/vr/documentation/android-apps/portal-setup/) for the official steps.
+
 ## Project Structure
 
 - `app/src/main/java/com/meta/portal/sampleapp/`
