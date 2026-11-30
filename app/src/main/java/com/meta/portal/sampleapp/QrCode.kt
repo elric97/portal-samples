@@ -15,7 +15,7 @@ import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 
-fun generateQrCode(url: String, sizePx: Int = 720): ImageBitmap {
+fun generateQrCode(url: String, sizePx: Int = 512): ImageBitmap {
   val hints =
       mapOf(
           EncodeHintType.CHARACTER_SET to "UTF-8",

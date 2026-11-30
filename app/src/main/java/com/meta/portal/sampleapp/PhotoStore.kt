@@ -38,6 +38,17 @@ sealed class PhotoItem {
       val width: Int,
       val height: Int,
   ) : PhotoItem()
+
+  data class ICloudCached(
+      override val id: String,
+      override val displayName: String,
+      val fileName: String,
+      val photoGuid: String,
+      val checksum: String,
+      val createdAtMs: Long,
+      val width: Int,
+      val height: Int,
+  ) : PhotoItem()
 }
 
 sealed class PhotoSaveResult {
@@ -47,9 +58,13 @@ sealed class PhotoSaveResult {
 
 private val photoStoreLock = Any()
 
+data class StoredPhotoFile(val width: Int, val height: Int)
+
 suspend fun loadPhotoLibrary(context: Context): List<PhotoItem> =
     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-      loadBundledPhotoNames(context).map { PhotoItem.Bundled(it) } + loadUploadedPhotos(context)
+      loadBundledPhotoNames(context).map { PhotoItem.Bundled(it) } +
+          loadUploadedPhotos(context) +
+          loadCachedICloudPhotos(context)
     }
 
 suspend fun loadPhotoBitmap(context: Context, photo: PhotoItem): ImageBitmap? =
@@ -65,6 +80,10 @@ suspend fun loadPhotoBitmap(context: Context, photo: PhotoItem): ImageBitmap? =
         }
         is PhotoItem.Uploaded -> {
           val file = File(uploadedPhotosDirectory(context), photo.fileName)
+          runCatching { BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap() }.getOrNull()
+        }
+        is PhotoItem.ICloudCached -> {
+          val file = File(iCloudPhotosDirectory(context), photo.fileName)
           runCatching { BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap() }.getOrNull()
         }
       }
@@ -112,13 +131,7 @@ private fun saveUploadedPhotoBlocking(
   val storedFileName = "$now-${id.take(8)}.jpg"
   val outputFile = File(uploadedPhotosDirectory(context), storedFileName)
 
-  val wroteFile =
-      runCatching {
-            outputFile.outputStream().use { output ->
-              storedBitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, output)
-            }
-          }
-          .getOrDefault(false)
+  val wroteFile = writeBitmapAsJpeg(storedBitmap, outputFile)
   storedBitmap.recycle()
 
   if (!wroteFile) {
@@ -202,6 +215,39 @@ private fun uploadedPhotosDirectory(context: Context): File =
 
 private fun uploadedPhotosMetadataFile(context: Context): File =
     File(uploadedPhotosDirectory(context), UPLOADED_PHOTOS_METADATA)
+
+fun iCloudPhotosDirectory(context: Context): File =
+    File(context.filesDir, ICLOUD_PHOTOS_DIR).also { it.mkdirs() }
+
+fun writeValidatedPhotoJpeg(bytes: ByteArray, outputFile: File): StoredPhotoFile? {
+  val decodedUpload = decodeUploadedPhoto(bytes) ?: return null
+  if (!isSupportedMimeType(decodedUpload.mimeType)) {
+    decodedUpload.bitmap.recycle()
+    return null
+  }
+
+  val storedBitmap = scaleBitmapIfNeeded(decodedUpload.bitmap, MAX_STORED_LONG_EDGE)
+  if (storedBitmap !== decodedUpload.bitmap) {
+    decodedUpload.bitmap.recycle()
+  }
+
+  val wroteFile = writeBitmapAsJpeg(storedBitmap, outputFile)
+  storedBitmap.recycle()
+  return if (wroteFile) {
+    StoredPhotoFile(width = decodedUpload.width, height = decodedUpload.height)
+  } else {
+    outputFile.delete()
+    null
+  }
+}
+
+private fun writeBitmapAsJpeg(bitmap: Bitmap, outputFile: File): Boolean =
+    runCatching {
+          outputFile.outputStream().use { output ->
+            bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, output)
+          }
+        }
+        .getOrDefault(false)
 
 private fun scaleBitmapIfNeeded(bitmap: Bitmap, maxLongEdge: Int): Bitmap {
   val longEdge = max(bitmap.width, bitmap.height)
@@ -292,6 +338,7 @@ private fun sanitizeDisplayName(fileName: String): String {
 private const val PHOTO_ASSET_DIR = "photos"
 private const val UPLOADED_PHOTOS_DIR = "photos"
 private const val UPLOADED_PHOTOS_METADATA = "photos.json"
+private const val ICLOUD_PHOTOS_DIR = "icloud_shared_album"
 const val MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 private const val MAX_UPLOAD_PIXELS = 32_000_000L
 private const val MAX_STORED_LONG_EDGE = 4096

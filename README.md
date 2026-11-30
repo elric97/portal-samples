@@ -1,6 +1,6 @@
 # Portal Photo Frame Sample
 
-A minimal Android photo-frame application for Meta Portal touch devices. It bundles a local set of photos with the APK, accepts temporary QR-based uploads over trusted local Wi-Fi, shows a landscape-first slideshow, and keeps the Portal display awake while the app is visible.
+A minimal Android photo-frame application for Meta Portal touch devices. It bundles a local set of photos with the APK, accepts temporary QR-based uploads over trusted local Wi-Fi, can cache photos from a public iCloud Shared Album link, shows a landscape-first slideshow, and keeps the Portal display awake while the app is visible.
 
 ## Quick Start with AI Tooling
 
@@ -30,7 +30,7 @@ Supported formats:
 - `heic`
 - `heif`
 
-The app discovers photos from that folder at startup and sorts them by file name. Rename files with numeric prefixes, such as `001-family.jpg`, `002-trip.webp`, if you want a specific order.
+The app discovers photos from that folder at startup and shows them in a random order.
 
 ## Upload Photos Over Wi-Fi
 
@@ -38,9 +38,18 @@ The app discovers photos from that folder at startup and sorts them by file name
 2. Tap the slideshow to reveal controls.
 3. Tap **Upload**.
 4. Scan the QR code from a phone or computer on the same trusted Wi-Fi network.
-5. Upload one JPG, PNG, WebP, HEIC, or HEIF photo under 10 MB.
+5. Add up to 20 JPG, PNG, WebP, HEIC, or HEIF photos to the upload queue, then upload all. Each photo must be under 10 MB.
 
 Upload mode is temporary. The local web server starts only while the upload panel is open and stops when the panel closes or the app backgrounds. Uploaded photos are stored in app-private storage and are removed if the app is uninstalled.
+
+## Cache an iCloud Shared Album
+
+1. In Apple Photos, enable **Public Website** for the Shared Album and copy its public `https://www.icloud.com/sharedalbum/#...` link.
+2. Run the app on Portal.
+3. Tap the slideshow, tap **Upload**, and scan the QR code.
+4. Paste the public Shared Album link into the iCloud Shared Album section and tap **Cache Album**.
+
+The app does not use an Apple ID, password, cookies, or private iCloud APIs. It treats the public album URL as a bearer secret, stores only the album token in an app-private SQLite database, downloads/caches photo copies in app-private storage, and merges cached iCloud photos with bundled and uploaded photos. This survives app restarts and replace-installs such as `adb install -r`, but a true uninstall deletes the app-private database and cache. This integration depends on Apple's public Shared Album web endpoints, so it is more experimental than local uploads.
 
 ## Getting Started
 
@@ -63,8 +72,9 @@ adb install app/build/outputs/apk/debug/app-debug.apk
 
 - `app/src/main/java/com/meta/portal/sampleapp/`
   - `MainActivity.kt` - Entry point, keep-awake handling, slideshow UI, and upload panel
-  - `PhotoStore.kt` - Bundled/uploaded photo loading, validation, re-encoding, and metadata
-  - `PhotoUploadServer.kt` - Temporary local Wi-Fi upload server
+  - `PhotoStore.kt` - Bundled/uploaded/cached photo loading, validation, re-encoding, and metadata
+  - `ICloudSharedAlbumStore.kt` - Public iCloud Shared Album sync and app-private cache
+  - `PhotoUploadServer.kt` - Temporary local Wi-Fi upload and iCloud setup server
   - `QrCode.kt` - QR code generation for the upload URL
   - `ui/theme/` - Compose theme configuration (colors, typography, theme)
 - `app/src/main/assets/photos/` - Bundled local slideshow photos
@@ -75,11 +85,12 @@ adb install app/build/outputs/apk/debug/app-debug.apk
 
 - Runs in landscape orientation for Portal displays
 - Uses a forced dark theme and reserves the top 64dp system overlay strip
-- Shows bundled and uploaded photos with fit-to-screen scaling
+- Shows bundled, uploaded, and cached iCloud Shared Album photos with fit-to-screen scaling
 - Advances every 10 seconds
 - Provides Previous, Pause/Resume, Next, and Upload controls
 - Shows a QR code for temporary local Wi-Fi uploads
 - Validates uploaded photos, enforces a 10 MB limit, and re-encodes stored copies as JPEG
+- Caches public iCloud Shared Album photos in app-private storage and resyncs the configured album at startup
 - Uses `FLAG_KEEP_SCREEN_ON` and `View.keepScreenOn` while the activity is visible
 - Avoids camera, contacts, location, audio, storage, Bluetooth, and wake-lock permissions
 

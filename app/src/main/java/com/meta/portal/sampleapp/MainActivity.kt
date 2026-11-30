@@ -81,6 +81,21 @@ fun PhotoFrameScreen(modifier: Modifier = Modifier) {
     value = loadPhotoLibrary(context).shuffled()
   }
 
+  LaunchedEffect(context) {
+    suspend fun syncAndRefreshPhotos() {
+      when (syncConfiguredICloudSharedAlbum(context.applicationContext)) {
+        is ICloudAlbumSyncResult.Success -> refreshToken += 1
+        is ICloudAlbumSyncResult.Failure -> Unit
+      }
+    }
+
+    syncAndRefreshPhotos()
+    while (true) {
+      delay(ICLOUD_REFRESH_INTERVAL_MS)
+      syncAndRefreshPhotos()
+    }
+  }
+
   when {
     photos == null -> LoadingScreen(modifier = modifier)
     else ->
@@ -155,6 +170,7 @@ private fun SlideshowScreen(
               uploadCount += 1
               onPhotoLibraryChanged()
             },
+            onPhotoLibraryChanged = onPhotoLibraryChanged,
             onStatusChanged = { uploadStatus = it },
         )
     runCatching {
@@ -432,5 +448,6 @@ private fun systemUiFlags(visible: Boolean): Int {
 }
 
 private const val SLIDE_INTERVAL_MS = 10_000L
+private const val ICLOUD_REFRESH_INTERVAL_MS = 30L * 60L * 1000L
 private const val CONTROLS_AUTO_HIDE_MS = 4_000L
 private val PORTAL_SYSTEM_OVERLAY_HEIGHT = 64.dp

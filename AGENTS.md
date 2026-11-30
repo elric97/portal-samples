@@ -55,7 +55,7 @@ Supported formats:
 - `heic`
 - `heif`
 
-The app discovers bundled files at startup and sorts them by file name. Use numeric prefixes such as `001-family.jpg`, `002-trip.webp`, and `003-party.png` when a specific bundled slideshow order matters.
+The app discovers bundled files at startup and shows bundled, uploaded, and cached iCloud Shared Album photos in a random order.
 
 ## Dynamic Uploads
 
@@ -64,9 +64,20 @@ The app also supports temporary local Wi-Fi uploads:
 1. Tap the slideshow to reveal controls.
 2. Tap `Upload`.
 3. Scan the QR code from a phone or computer on the same trusted Wi-Fi network.
-4. Upload one JPG, PNG, WebP, HEIC, or HEIF photo under 10 MB.
+4. Add up to 20 JPG, PNG, WebP, HEIC, or HEIF photos to the upload queue, then upload all. Each photo must be under 10 MB.
 
 Upload mode must be explicit and foreground-only. The server starts only while the upload panel is open and stops when the panel closes, the app backgrounds, or the activity is destroyed.
+
+## iCloud Shared Album Cache
+
+The QR web page also supports configuring a public iCloud Shared Album link:
+
+1. Enable `Public Website` for the Shared Album in Apple Photos.
+2. Copy the public `https://www.icloud.com/sharedalbum/#...` link.
+3. Open the Portal upload QR page from a trusted local device.
+4. Paste the link into the iCloud Shared Album section and cache the album.
+
+Do not add Apple ID/password collection, cookies, private iCloud account scraping, or broad storage permissions. Store only the public album token in app-private storage, cache re-encoded JPEG copies under app-private storage, and treat the public link/token as a bearer secret. This integration uses Apple's public Shared Album web endpoints and is therefore experimental.
 
 ## Build & Deploy
 
